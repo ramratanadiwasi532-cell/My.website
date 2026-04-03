@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Play - OG Tournament</title>
+
+<style>
+
+body{
+margin:0;
+font-family:Arial;
+background:#0f0f0f;
+color:white;
+}
+
+/* HEADER */
+
+.header{
+background:#111;
+padding:15px;
+display:flex;
+justify-content:space-between;
+border-bottom:2px solid #00ff9d;
+font-weight:bold;
+}
+
+/* CENTER */
+
+.container{
+text-align:center;
+margin-top:60px;
+}
+
+/* BOX */
+
+.box{
+background:#1b1b1b;
+padding:30px;
+border-radius:15px;
+width:260px;
+margin:auto;
+box-shadow:0 0 20px rgba(0,255,150,0.3);
+}
+
+/* BUTTON */
+
+.btn{
+display:block;
+width:100%;
+margin:8px 0;
+padding:12px;
+border:none;
+border-radius:8px;
+background:#00ff9d;
+color:black;
+font-weight:bold;
+cursor:pointer;
+}
+
+.btn:hover{
+background:#00cc7a;
+}
+
+/* MATCH INFO */
+
+.matchinfo{
+margin-top:20px;
+}
+
+/* TIMER */
+
+#timer{
+font-size:28px;
+margin-top:15px;
+color:#00ff9d;
+}
+
+/* ALERT */
+
+#alertBox{
+display:none;
+position:fixed;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+font-size:32px;
+font-weight:bold;
+padding:25px 35px;
+background:black;
+border-radius:10px;
+animation: glow 1s infinite alternate;
+}
+
+@keyframes glow{
+
+0%{
+color:red;
+text-shadow:0 0 10px red;
+}
+
+100%{
+color:#ff0000;
+text-shadow:0 0 25px red;
+}
+
+}
+
+/* ROOM BOX */
+
+#roomBox{
+display:none;
+margin-top:40px;
+background:#1b1b1b;
+padding:20px;
+border-radius:10px;
+width:260px;
+margin-left:auto;
+margin-right:auto;
+box-shadow:0 0 15px rgba(0,255,150,0.2);
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="header">
+<div>OG Tournament</div>
+<div>Wallet ₹ <span id="wallet">0</span></div>
+</div>
+
+<div class="container">
+
+<div class="box">
+
+<button class="btn" onclick="selectMatch(10,15)">1v1</button>
+<button class="btn" onclick="selectMatch(15,25)">2v2</button>
+<button class="btn" onclick="selectMatch(20,33)">3v3</button>
+<button class="btn" onclick="selectMatch(25,42)">4v4</button>
+
+</div>
+
+<div class="matchinfo">
+
+<p>Entry Fee: ₹ <span id="entry">0</span></p>
+<p>Winning: ₹ <span id="win">0</span></p>
+
+<button class="btn" onclick="startMatch()">PLAY</button>
+
+<div id="timer"></div>
+
+</div>
+
+</div>
+
+<div id="alertBox">
+PLEASE ADD MONEY
+</div>
+
+<div id="roomBox">
+
+<h3>Match Room Details</h3>
+
+<p>Room ID: <span id="roomid">Waiting...</span></p>
+
+<p>Password: <span id="roompass">Waiting...</span></p>
+
+</div>
+
+<!-- Firebase -->
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+<script>
+
+const firebaseConfig = {
+apiKey: "AIzaSyB82UShNIcK0Fu5Xi8jJPbRNNQUEImrIiA",
+authDomain: "gs-tournament-1cebd.firebaseapp.com",
+projectId: "gs-tournament-1cebd",
+storageBucket: "gs-tournament-1cebd.firebasestorage.app",
+messagingSenderId: "543717096219",
+appId: "1:543717096219:web:410348eed618d50a62f1be",
+measurementId: "G-6YST93P7D5"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const db = firebase.firestore();
+
+let wallet = 0;
+let entryFee = 0;
+let timerRunning = false;
+
+/* LOAD WALLET */
+
+firebase.auth().onAuthStateChanged(function(user){
+
+if(user){
+
+db.collection("users").doc(user.uid).get().then((doc)=>{
+
+if(doc.exists){
+wallet = doc.data().wallet || 0;
+}else{
+wallet = 0;
+}
+
+document.getElementById("wallet").innerText = wallet;
+
+});
+
+}
+
+});
+
+/* SELECT MATCH */
+
+function selectMatch(entry,win){
+
+if(timerRunning) return;
+
+entryFee = entry;
+
+document.getElementById("entry").innerText = entry;
+document.getElementById("win").innerText = win;
+
+}
+
+/* START MATCH */
+
+function startMatch(){
+
+if(entryFee == 0){
+alert("Select match first");
+return;
+}
+
+if(wallet <= 0 || wallet < entryFee){
+
+document.getElementById("alertBox").style.display="block";
+
+setTimeout(()=>{
+document.getElementById("alertBox").style.display="none";
+},3000);
+
+return;
+}
+
+/* CUT ENTRY FEE */
+
+wallet = wallet - entryFee;
+
+document.getElementById("wallet").innerText = wallet;
+
+var user = firebase.auth().currentUser;
+
+db.collection("users").doc(user.uid).update({
+wallet: wallet
+});
+
+/* SEND REQUEST */
+
+db.collection("matchRequests").add({
+uid:user.uid,
+entry:entryFee,
+time:Date.now(),
+status:"waiting"
+});
+
+timerRunning = true;
+
+startTimer();
+
+}
+
+/* TIMER */
+
+function startTimer(){
+
+let time = 300;
+
+let interval = setInterval(()=>{
+
+let min = Math.floor(time/60);
+let sec = time%60;
+
+document.getElementById("timer").innerText =
+"Match starting in "+min+":"+sec;
+
+time--;
+
+if(time < 0){
+
+clearInterval(interval);
+
+document.getElementById("timer").innerText =
+"Match Ready ✔";
+
+timerRunning = false;
+
+listenRoom();
+
+}
+
+},1000);
+
+}
+
+/* LISTEN ROOM */
+
+function listenRoom(){
+
+var user = firebase.auth().currentUser;
+
+db.collection("matchRooms")
+.where("uid","==",user.uid)
+.onSnapshot((snapshot)=>{
+
+snapshot.forEach((doc)=>{
+
+document.getElementById("roomBox").style.display="block";
+
+document.getElementById("roomid").innerText = doc.data().roomid;
+
+document.getElementById("roompass").innerText = doc.data().password;
+
+});
+
+});
+
+}
+
+</script>
+
+</body>
+</html>
